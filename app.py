@@ -48,7 +48,7 @@ def highlight_best(s):
         return [""] * len(s)
     is_buy = "_buy" in s.name
     best = valid.max() if is_buy else valid.min()
-    return ["background-color: #d4edda; font-weight: bold" if v == best else "" for v in s]
+    return ["background-color: #d4edda; color: #000000; font-weight: bold" if v == best else "" for v in s]
 
 # Вот тут фишка: подсветку делаем на df (цифры),
 # а пустые показываем как "—" через format, а не через fillna
