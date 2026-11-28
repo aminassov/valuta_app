@@ -1,74 +1,64 @@
 import streamlit as st
 import pandas as pd
 
-st.set_page_config(page_title="Валюта Актау", page_icon="💱", layout="wide")
-st.title("💱 Валюта Актау")
-st.caption("Курсы в банках Актау • Проверено в кассе 27.11.2026 в 11:23")
+st.set_page_config(page_title="Курсы Актау - 10 банков", layout="wide")
+st.title("💱 Курсы валют в Актау — 10 банков")
 
-# --- ДАННЫЕ ---
-# Курсы ЦентрКредит - РЕАЛЬНЫЕ с табло, 27.11.2026
-# Касса: USD 456.00 / 460.00, EUR 500.50 / 505.50, RUB 4.690 / 5.600
-# Приложение (Нацбанк): USD 458.11 / 459.61
+# ТВОЯ ССЫЛКА - уже вставлена
+SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT6g6lFu5Y0k4WoMayPqkJFH-PkBOqcnoXG6WzHomB9KJeavFQALqZsMNcRKKQBzjuCdGcPdLZR0eN_/pub?gid=0&single=true&output=csv"
 
-banks_data = [
-    {"bank": "Bank CenterCredit", "district": "26 мкр", "address": "26 мкр, д.16", "USD_buy": 456.00, "USD_sell": 460.00, "EUR_buy": 500.50, "EUR_sell": 505.50, "RUB_buy": 4.69, "RUB_sell": 5.60, "source": "Касса 27.11 11:23 ✅"},
-    {"bank": "Kaspi Bank", "district": "9 мкр", "address": "9 мкр, 12", "USD_buy": 457.00, "USD_sell": 459.50, "EUR_buy": 501.00, "EUR_sell": 504.00, "RUB_buy": 4.70, "RUB_sell": 5.50, "source": "Приложение"},
-    {"bank": "Halyk Bank", "district": "14 мкр", "address": "14 мкр, 5", "USD_buy": 456.50, "USD_sell": 460.50, "EUR_buy": 500.00, "EUR_sell": 506.00, "RUB_buy": 4.65, "RUB_sell": 5.65, "source": "Приложение"},
-    {"bank": "ForteBank", "district": "27 мкр", "address": "27 мкр, 3", "USD_buy": 457.50, "USD_sell": 459.00, "EUR_buy": 502.00, "EUR_sell": 504.50, "RUB_buy": 4.72, "RUB_sell": 5.45, "source": "Приложение"},
-    {"bank": "Jusan Bank", "district": "8 мкр", "address": "8 мкр, 20", "USD_buy": 455.00, "USD_sell": 461.00, "EUR_buy": 499.00, "EUR_sell": 507.00, "RUB_buy": 4.60, "RUB_sell": 5.70, "source": "Приложение"},
-    {"bank": "Eurasian Bank", "district": "29 мкр", "address": "29 мкр, 15", "USD_buy": 456.00, "USD_sell": 460.00, "EUR_buy": 500.00, "EUR_sell": 506.00, "RUB_buy": 4.68, "RUB_sell": 5.60, "source": "Приложение"},
-    {"bank": "Home Credit", "district": "15 мкр", "address": "15 мкр, 2", "USD_buy": 455.50, "USD_sell": 461.50, "EUR_buy": 498.50, "EUR_sell": 507.50, "RUB_buy": 4.62, "RUB_sell": 5.75, "source": "Приложение"},
-]
-df = pd.DataFrame(banks_data)
+@st.cache_data(ttl=300)
+def load_rates():
+    df = pd.read_csv(SHEET_URL)
+    return df
 
-# --- КАЛЬКУЛЯТОР ---
-st.subheader("🧮 Калькулятор")
-col1, col2, col3, col4 = st.columns(4)
-with col1:
-    amount = st.number_input("Сумма", value=100.0, min_value=0.0, step=10.0)
-with col2:
-    from_cur = st.selectbox("У меня", ["USD", "EUR", "RUB"], index=0)
-with col3:
-    operation = st.selectbox("Хочу", ["Продать банку (получить тенге)", "Купить у банка (отдать тенге)"])
-with col4:
-    sel_district = st.selectbox("Микрорайон", ["Все"] + sorted(df["district"].unique().tolist()))
+try:
+    df = load_rates()
+    # убираем пустые строки
+    df = df.dropna(subset=["Банки"])
+    df = df[df["Банки"].str.strip() != ""]
+except Exception as e:
+    st.error("Не могу прочитать таблицу. Проверь, что она опубликована.")
+    st.stop()
 
-df_filtered = df if sel_district == "Все" else df[df["district"] == sel_district]
+# --- ПРОВЕРКА НА ЧЕЛОВЕЧЕСКИЙ ФАКТОР ---
+warnings = []
+for _, row in df.iterrows():
+    bank = row["Банки"]
+    for cur in ["USD", "EUR", "RUB"]:
+        buy = row.get(f"{cur}_buy")
+        sell = row.get(f"{cur}_sell")
+        if pd.notna(buy) and pd.notna(sell) and buy != 0 and sell != 0:
+            if buy > sell:
+                warnings.append(f"⚠️ {bank} {cur}: покупка {buy} больше продажи {sell} — опечатка!")
+        if cur == "USD" and pd.notna(buy) and buy != 0 and (buy < 300 or buy > 650):
+            warnings.append(f"⚠️ {bank} USD: {buy} — похоже на лишний ноль!")
+        if cur == "RUB" and pd.notna(buy) and buy != 0 and (buy < 3 or buy > 8):
+            warnings.append(f"⚠️ {bank} RUB: {buy} — проверь, обычно 4-6")
 
-# Расчет
-buy_col = f"{from_cur}_buy"
-sell_col = f"{from_cur}_sell"
-
-if operation.startswith("Продать"):
-    # Лучший курс покупки = максимальный buy
-    best_idx = df_filtered[buy_col].idxmax()
-    best = df_filtered.loc[best_idx]
-    best_rate = best[buy_col]
-    result = amount * best_rate
-    st.success(f"💰 Лучший курс: **{best['bank']}** — {best_rate} ₸ за 1 {from_cur} ({best['address']}, {best['source']})")
-    st.metric(f"Ты получишь", f"{result:,.0f} ₸")
+if warnings:
+    st.warning("Нашли подозрительные цифры:")
+    for w in warnings:
+        st.write(w)
 else:
-    best_idx = df_filtered[sell_col].idxmin()
-    best = df_filtered.loc[best_idx]
-    best_rate = best[sell_col]
-    result = amount * best_rate
-    st.success(f"💰 Лучший курс: **{best['bank']}** — {best_rate} ₸ за 1 {from_cur} ({best['address']}, {best['source']})")
-    st.metric(f"Тебе нужно отдать", f"{result:,.0f} ₸")
+    st.success("✅ Проверка пройдена — опечаток не найдено")
 
-# --- ТАБЛИЦА БАНКОВ ---
-st.divider()
-st.subheader(f"🏦 Банки: {len(df_filtered)}")
-import urllib.parse
-for _, row in df_filtered.iterrows():
-    is_center = "CenterCredit" in row["bank"]
-    # Короткое название без дубля: только банк + адрес
-    label = f"🏦 {row['bank']} — {row['address']}{' ✅' if is_center else ''}"
-    with st.expander(label, expanded=is_center):
-        c1, c2, c3 = st.columns(3)
-        c1.write(f"**USD:** {row['USD_buy']} / {row['USD_sell']}")
-        c2.write(f"**EUR:** {row['EUR_buy']} / {row['EUR_sell']}")
-        c3.write(f"**RUB:** {row['RUB_buy']} / {row['RUB_sell']}")
-        st.caption(f"Источник: {row['source']}")
-        q = urllib.parse.quote(f"{row['bank']} {row['address']} Актау")
-        st.markdown(f"[📍 Google Maps](https://www.google.com/maps/search/?api=1&query={q}) | [🚕 Яндекс Карты](https://yandex.kz/maps/?text={q})")
-st.info("Ссылка не меняется: https://valuta-app-aqtau.streamlit.app/ • Курсы кассы ЦентрКредит обновлены 27.11.2026 в 11:23")
+# --- ПОДСВЕТКА ЛУЧШЕГО ---
+def highlight_best(s):
+    is_buy = "_buy" in s.name
+    valid = s.dropna()
+    valid = valid[valid != 0]
+    if len(valid) == 0:
+        return [""] * len(s)
+    best = valid.max() if is_buy else valid.min()
+    return ["background-color: #d4edda; font-weight: bold" if v == best else "" for v in s]
+
+st.dataframe(
+    df.style.apply(highlight_best, subset=["USD_buy","EUR_buy","RUB_buy"])
+              .apply(highlight_best, subset=["USD_sell","EUR_sell","RUB_sell"]),
+    use_container_width=True,
+    hide_index=True
+)
+
+st.caption("Зелёным — лучший курс. Покупка: чем выше, тем лучше. Продажа: чем ниже, тем лучше. Обновление каждые 5 минут.")
+st.markdown("[🔍 Найти ближайшее отделение в 2ГИС](https://2gis.kz/aktau/search/Банки)")
