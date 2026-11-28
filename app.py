@@ -14,11 +14,12 @@ def load_rates():
 
 try:
     df = load_rates()
-    # убираем пустые строки
     df = df.dropna(subset=["Банки"])
     df = df[df["Банки"].str.strip() != ""]
+    # Вот эта строчка убирает None
+    df = df.fillna("—")
 except Exception as e:
-    st.error("Не могу прочитать таблицу. Проверь, что она опубликована.")
+    st.error("Не могу прочитать таблицу.")
     st.stop()
 
 # --- ПРОВЕРКА НА ЧЕЛОВЕЧЕСКИЙ ФАКТОР ---
