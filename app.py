@@ -41,20 +41,24 @@ if warnings:
 else:
     st.success("✅ Проверка пройдена — опечаток не найдено")
 
-# Подсветка - работает только с цифрами
+# --- ВОТ ТУТ ПОДСВЕТКА, ОНА УЖЕ ИСПРАВЛЕНА ---
 def highlight_best(s):
-    valid = s.dropna()
+    numeric = pd.to_numeric(s, errors="coerce")
+    valid = numeric.dropna()
     if len(valid) == 0:
         return [""] * len(s)
     is_buy = "_buy" in s.name
     best = valid.max() if is_buy else valid.min()
-    return ["background-color: #d4edda; color: #000000; font-weight: bold" if v == best else "" for v in s]
+    return ["background-color: #d4edda; color: #000000; font-weight: bold" if v == best else "" for v in numeric]
 
-# Вот тут фишка: подсветку делаем на df (цифры),
-# а пустые показываем как "—" через format, а не через fillna
-styled = df.style.apply(highlight_best, subset=["USD_buy","EUR_buy","RUB_buy"])
+# --- А ВОТ ТУТ ТО САМОЕ ПОСЛЕДНЕЕ МЕСТО, КУДА ТЫ НЕ ПОНЯЛ КУДА ВСТАВЛЯТЬ ---
+# Делаем копию для показа, где вместо пустоты - прочерк
+df_display = df.copy()
+for col in ["USD_buy","USD_sell","EUR_buy","EUR_sell","RUB_buy","RUB_sell"]:
+    df_display[col] = df_display[col].map(lambda x: f"{x:.2f}" if pd.notna(x) else "—")
+
+styled = df_display.style.apply(highlight_best, subset=["USD_buy","EUR_buy","RUB_buy"])
 styled = styled.apply(highlight_best, subset=["USD_sell","EUR_sell","RUB_sell"])
-styled = styled.format("{:.2f}", subset=["USD_buy","USD_sell","EUR_buy","EUR_sell","RUB_buy","RUB_sell"], na_rep="—")
 
 st.dataframe(styled, use_container_width=True, hide_index=True)
 
