@@ -8,21 +8,19 @@ SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT6g6lFu5Y0k4WoMayP
 
 @st.cache_data(ttl=300)
 def load_rates():
-    df = pd.read_csv(SHEET_URL)
-    return df
+    return pd.read_csv(SHEET_URL)
 
 try:
     df = load_rates()
     df = df.dropna(subset=["Банки"])
     df = df[df["Банки"].astype(str).str.strip() != ""]
-    # Переводим все курсы в цифры, а то что не цифра - в пустоту
     for col in ["USD_buy","USD_sell","EUR_buy","EUR_sell","RUB_buy","RUB_sell"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
-except Exception as e:
+except:
     st.error("Не могу прочитать таблицу.")
     st.stop()
 
-# --- ПРОВЕРКА НА ОПЕЧАТКИ (пока цифры еще цифры) ---
+# Проверка на опечатки
 warnings = []
 for _, row in df.iterrows():
     bank = row["Банки"]
@@ -43,25 +41,22 @@ if warnings:
 else:
     st.success("✅ Проверка пройдена — опечаток не найдено")
 
-# --- ПОДСВЕТКА ---
+# Подсветка - работает только с цифрами
 def highlight_best(s):
-    is_buy = "_buy" in s.name
     valid = s.dropna()
-    valid = valid[valid != 0]
     if len(valid) == 0:
         return [""] * len(s)
+    is_buy = "_buy" in s.name
     best = valid.max() if is_buy else valid.min()
     return ["background-color: #d4edda; font-weight: bold" if v == best else "" for v in s]
 
-# --- ТОЛЬКО ТУТ, в самом конце, заменяем пустоту на прочерк для красоты ---
-df_display = df.fillna("—")
+# Вот тут фишка: подсветку делаем на df (цифры),
+# а пустые показываем как "—" через format, а не через fillna
+styled = df.style.apply(highlight_best, subset=["USD_buy","EUR_buy","RUB_buy"])
+styled = styled.apply(highlight_best, subset=["USD_sell","EUR_sell","RUB_sell"])
+styled = styled.format("{:.2f}", subset=["USD_buy","USD_sell","EUR_buy","EUR_sell","RUB_buy","RUB_sell"], na_rep="—")
 
-st.dataframe(
-    df_display.style.apply(highlight_best, subset=["USD_buy","EUR_buy","RUB_buy"])
-              .apply(highlight_best, subset=["USD_sell","EUR_sell","RUB_sell"]),
-    use_container_width=True,
-    hide_index=True
-)
+st.dataframe(styled, use_container_width=True, hide_index=True)
 
 st.caption("Зелёным — лучший курс. Покупка: чем выше, тем лучше. Продажа: чем ниже, тем лучше.")
 st.markdown("[🔍 Найти ближайшее отделение в 2ГИС](https://2gis.kz/aktau/search/Банки)")
